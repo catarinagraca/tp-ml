@@ -332,7 +332,7 @@ from scipy import sparse
 #     best_models[melhor_cv].named_steps["classifier"]
 # )
 
-print("a começar clusters...")
+# print("a começar clusters...")
 
 # Recuperar o melhor classificador e os seus parâmetros
 best_classifier = SVC(
@@ -341,125 +341,221 @@ best_classifier = SVC(
     gamma=0.003
 )
 
-# Criar pipeline com pré-processamento + K-Means + classificador
-cluster_pipeline = Pipeline([
+# # Criar pipeline com pré-processamento + K-Means + classificador
+# cluster_pipeline = Pipeline([
+#     ("preprocessing", clone(preprocessing)),
+
+#     ("kmeans", KMeans(
+#         random_state=1,
+#         n_init=10
+#     )),
+
+#     ("classifier", best_classifier)
+# ])
+
+# # Testar diferentes números de clusters
+# param_grid_cluster = {
+#     "kmeans__n_clusters": range(2, 100)
+# }
+
+# # GridSearchCV
+# cluster_search = GridSearchCV(
+#     cluster_pipeline,
+#     param_grid_cluster,
+#     scoring="f1",
+#     cv=cv,
+#     n_jobs=-1,
+#     return_train_score=True,
+#     verbose=2
+# )
+
+# # Executar a pesquisa
+# cluster_search.fit(X_train_cv, y_train_cv)
+
+# # Apresentar resultados
+# print("\nMelhor número de clusters:",
+#       cluster_search.best_params_)
+
+# print("\nMelhor F1-score (CV):",
+#       round(cluster_search.best_score_, 4))
+
+
+
+# cluster_results_df = pd.DataFrame(
+#     cluster_search.cv_results_
+# )
+
+# cluster_results_df = cluster_results_df[
+#     [
+#         "param_kmeans__n_clusters",
+#         "mean_test_score",
+#         "std_test_score",
+#         "mean_train_score"
+#     ]
+# ]
+
+# cluster_results_df.columns = [
+#     "Número de clusters",
+#     "F1 (CV)",
+#     "F1 (desvio)",
+#     "F1 (treino)"
+# ]
+# cluster_results_df.to_csv(Path(__file__).parent.parent / "meta2" / "cluster_results_df.csv", index=False)
+# print(cluster_results_df.round(4))
+
+# plt.figure(figsize=(8, 4))
+
+# plt.plot(
+#     cluster_results_df["Número de clusters"],
+#     cluster_results_df["F1 (CV)"],
+#     marker="o"
+# )
+
+# plt.xlabel("Número de clusters (K)")
+# plt.ylabel("F1-score")
+# plt.title("Desempenho do K-Means para diferentes valores de K")
+# plt.grid(True)
+# plt.savefig(Path(__file__).parent.parent / "meta2" / "cluster_performance.png", dpi=300, bbox_inches="tight")
+# plt.show()
+
+
+
+# # Recuperar a melhor pipeline encontrada
+# best_cluster_model = cluster_search.best_estimator_
+
+# # Avaliar no conjunto de teste
+# y_pred_cluster = best_cluster_model.predict(X_test_final)
+
+# y_score_cluster = best_cluster_model.decision_function(X_test_final)
+
+# print("\nF1-score:", f1_score(y_test_final, y_pred_cluster))
+# print("\nROC-AUC:", roc_auc_score(y_test_final, y_score_cluster))
+# print("\nAccuracy:", accuracy_score(y_test_final, y_pred_cluster))
+# print("\nBalanced Accuracy:", balanced_accuracy_score(y_test_final, y_pred_cluster))
+
+
+
+# # Classificador original (RBF SVM)
+# original_model = clone(modelo_final)
+
+# original_model.fit(X_train_cv, y_train_cv)
+
+# y_pred_original = original_model.predict(X_test_final)
+
+# y_score_original = original_model.decision_function(X_test_final)
+
+
+
+# comparison = pd.DataFrame([
+#     {
+#         "Modelo": "RBF SVM original",
+#         "F1-score": f1_score(y_test_final, y_pred_original),
+#         "ROC-AUC": roc_auc_score(y_test_final, y_score_original),
+#         "Accuracy": accuracy_score(y_test_final, y_pred_original)
+#     },
+#     {
+#         "Modelo": "RBF SVM + K-Means",
+#         "F1-score": f1_score(y_test_final, y_pred_cluster),
+#         "ROC-AUC": roc_auc_score(y_test_final, y_score_cluster),
+#         "Accuracy": accuracy_score(y_test_final, y_pred_cluster)
+#     }
+# ])
+
+# comparison.to_csv(Path(__file__).parent.parent / "meta2" / "comparison_results_w_vs_wo_cluster.csv", index=False)
+# print(comparison.round(4))
+
+from sklearn.cluster import Birch
+
+birch_pipeline = Pipeline([
     ("preprocessing", clone(preprocessing)),
 
-    ("kmeans", KMeans(
-        random_state=1,
-        n_init=10
+    ("birch", Birch(
+        branching_factor=50
     )),
 
-    ("classifier", best_classifier)
+    ("classifier", clone(modelo_final))
 ])
 
-# Testar diferentes números de clusters
-param_grid_cluster = {
-    "kmeans__n_clusters": range(2, 100)
+param_grid_birch = {
+    "birch__threshold": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
 }
 
-# GridSearchCV
-cluster_search = GridSearchCV(
-    cluster_pipeline,
-    param_grid_cluster,
-    scoring="f1",
-    cv=cv,
-    n_jobs=-1,
-    return_train_score=True,
-    verbose=2
+
+search_birch = GridSearchCV( birch_pipeline,param_grid_birch, scoring="f1", cv=cv, n_jobs=1, return_train_score=True, verbose=2)
+
+search_birch.fit(X_train_cv, y_train_cv)
+
+
+
+print("Melhor parâmetros:", search_birch.best_params_)
+
+print("Melhor F1-score (CV):",search_birch.best_score_)
+
+birch_results_df = pd.DataFrame(
+    search_birch.cv_results_
 )
 
-# Executar a pesquisa
-cluster_search.fit(X_train_cv, y_train_cv)
-
-# Apresentar resultados
-print("\nMelhor número de clusters:",
-      cluster_search.best_params_)
-
-print("\nMelhor F1-score (CV):",
-      round(cluster_search.best_score_, 4))
-
-
-
-cluster_results_df = pd.DataFrame(
-    cluster_search.cv_results_
-)
-
-cluster_results_df = cluster_results_df[
+birch_results_df = birch_results_df[
     [
-        "param_kmeans__n_clusters",
+        "param_birch__threshold",
         "mean_test_score",
         "std_test_score",
         "mean_train_score"
     ]
 ]
 
-cluster_results_df.columns = [
-    "Número de clusters",
+birch_results_df.columns = [
+    "Threshold",
     "F1 (CV)",
     "F1 (desvio)",
     "F1 (treino)"
 ]
-cluster_results_df.to_csv(Path(__file__).parent.parent / "meta2" / "cluster_results_df.csv", index=False)
-print(cluster_results_df.round(4))
+
+print(birch_results_df.round(4))
+birch_results_df.to_csv(Path(__file__).parent.parent / "meta2" / "birch_results.csv", index=False)
 
 plt.figure(figsize=(8, 4))
 
 plt.plot(
-    cluster_results_df["Número de clusters"],
-    cluster_results_df["F1 (CV)"],
-    marker="o"
+    birch_results_df["Threshold"],
+    birch_results_df["F1 (CV)"],
+    marker="o",
+    label="F1 (CV)"
 )
 
-plt.xlabel("Número de clusters (K)")
+plt.xlabel("Threshold")
 plt.ylabel("F1-score")
-plt.title("Desempenho do K-Means para diferentes valores de K")
+plt.title("Desempenho do BIRCH para diferentes valores de Threshold")
 plt.grid(True)
-plt.savefig(Path(__file__).parent.parent / "meta2" / "cluster_performance.png", dpi=300, bbox_inches="tight")
+plt.legend()
+plt.savefig(Path(__file__).parent.parent / "meta2" / "birch_performance.png", dpi=300, bbox_inches="tight")
 plt.show()
 
 
+best_threshold = search_birch.best_params_["birch__threshold"]
+best_f1 = search_birch.best_score_
 
-# Recuperar a melhor pipeline encontrada
-best_cluster_model = cluster_search.best_estimator_
+plt.figure(figsize=(8, 4))
 
-# Avaliar no conjunto de teste
-y_pred_cluster = best_cluster_model.predict(X_test_final)
+plt.plot(
+    birch_results_df["Threshold"],
+    birch_results_df["F1 (CV)"],
+    marker="o",
+    label="F1 (CV)"
+)
 
-y_score_cluster = best_cluster_model.decision_function(X_test_final)
+plt.scatter(
+    best_threshold,
+    best_f1,
+    color="red",
+    s=100,
+    label=f"Melhor Threshold = {best_threshold}"
+)
 
-print("\nF1-score:", f1_score(y_test_final, y_pred_cluster))
-print("\nROC-AUC:", roc_auc_score(y_test_final, y_score_cluster))
-print("\nAccuracy:", accuracy_score(y_test_final, y_pred_cluster))
-print("\nBalanced Accuracy:", balanced_accuracy_score(y_test_final, y_pred_cluster))
-
-
-
-# Classificador original (RBF SVM)
-original_model = clone(modelo_final)
-
-original_model.fit(X_train_cv, y_train_cv)
-
-y_pred_original = original_model.predict(X_test_final)
-
-y_score_original = original_model.decision_function(X_test_final)
-
-
-
-comparison = pd.DataFrame([
-    {
-        "Modelo": "RBF SVM original",
-        "F1-score": f1_score(y_test_final, y_pred_original),
-        "ROC-AUC": roc_auc_score(y_test_final, y_score_original),
-        "Accuracy": accuracy_score(y_test_final, y_pred_original)
-    },
-    {
-        "Modelo": "RBF SVM + K-Means",
-        "F1-score": f1_score(y_test_final, y_pred_cluster),
-        "ROC-AUC": roc_auc_score(y_test_final, y_score_cluster),
-        "Accuracy": accuracy_score(y_test_final, y_pred_cluster)
-    }
-])
-
-comparison.to_csv(Path(__file__).parent.parent / "meta2" / "comparison_results_w_vs_wo_cluster.csv", index=False)
-print(comparison.round(4))
+plt.xlabel("Threshold")
+plt.ylabel("F1-score")
+plt.title("Desempenho do BIRCH para diferentes valores de Threshold")
+plt.grid(True)
+plt.legend()
+plt.savefig(Path(__file__).parent.parent / "meta2" / "birch_performance_best.png", dpi=300, bbox_inches="tight")
+plt.show()
