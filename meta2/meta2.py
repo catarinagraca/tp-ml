@@ -86,7 +86,7 @@ models["Hard Voting"] = VotingClassifier(
     voting="hard"
 )
 
-# cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=1)
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=1)
 
 # # (O Hard Voting e o Nearest Centroid não têm scores contínuos, por isso o ROC-AUC só entra na fase de afinação)
 # scoring = {
@@ -294,30 +294,172 @@ models["Hard Voting"] = VotingClassifier(
 # plt.show()
 
 
-from sklearn.metrics import classification_report
+# from sklearn.metrics import classification_report
 
-# Modelo escolhido: RBF SVM (melhor F1 em validação cruzada)
-# modelo_final = melhor_cv
+# # Modelo escolhido: RBF SVM (melhor F1 em validação cruzada)
+# # modelo_final = melhor_cv
 modelo_final = make_pipe(clone(models["RBF SVM"]))
 modelo_final.set_params(classifier__C=30, classifier__gamma=0.003)
-modelo_final.fit(X_train_cv, y_train_cv)     # treino com todo o conjunto de treino (demora uns minutos)
+# modelo_final.fit(X_train_cv, y_train_cv)     # treino com todo o conjunto de treino (demora uns minutos)
 
-# Previsões no conjunto de teste (usado uma única vez)
-y_pred = modelo_final.predict(X_test_final)
-y_score = modelo_final.decision_function(X_test_final)   # o SVC não tem predict_proba por defeito
+# # Previsões no conjunto de teste (usado uma única vez)
+# y_pred = modelo_final.predict(X_test_final)
+# y_score = modelo_final.decision_function(X_test_final)   # o SVC não tem predict_proba por defeito
 
-report_dict = classification_report(y_test_final, y_pred, output_dict=True)
-print(report_dict)
-report_df = pd.DataFrame(report_dict)
-report_df.to_csv(Path(__file__).parent.parent / "meta2" / "classification_report.csv", index=True, header=True)
+# report_dict = classification_report(y_test_final, y_pred, output_dict=True)
+# print(report_dict)
+# report_df = pd.DataFrame(report_dict)
+# report_df.to_csv(Path(__file__).parent.parent / "meta2" / "classification_report.csv", index=True, header=True)
 
-print("F1 (teste):", round(f1_score(y_test_final, y_pred), 4))
-print("ROC-AUC (teste):", round(roc_auc_score(y_test_final, y_score), 4))
-print("Balanced accuracy (teste):", round(balanced_accuracy_score(y_test_final, y_pred), 4))
-print("Precision (teste):", round(precision_score(y_test_final, y_pred), 4))
-print("Recall (teste):", round(recall_score(y_test_final, y_pred), 4))
+# print("F1 (teste):", round(f1_score(y_test_final, y_pred), 4))
+# print("ROC-AUC (teste):", round(roc_auc_score(y_test_final, y_score), 4))
+# print("Balanced accuracy (teste):", round(balanced_accuracy_score(y_test_final, y_pred), 4))
+# print("Precision (teste):", round(precision_score(y_test_final, y_pred), 4))
+# print("Recall (teste):", round(recall_score(y_test_final, y_pred), 4))
 
-ConfusionMatrixDisplay.from_predictions(y_test_final, y_pred,display_labels=["Não fumador", "Fumador"], cmap="Blues",
-        values_format="d", colorbar=False)
-plt.savefig(Path(__file__).parent.parent / "meta2" / "confusion_matrix.png", dpi=300, bbox_inches="tight")
+# ConfusionMatrixDisplay.from_predictions(y_test_final, y_pred,display_labels=["Não fumador", "Fumador"], cmap="Blues",
+#         values_format="d", colorbar=False)
+# plt.savefig(Path(__file__).parent.parent / "meta2" / "confusion_matrix.png", dpi=300, bbox_inches="tight")
+# plt.show()
+
+from sklearn.cluster import KMeans
+from scipy import sparse
+
+# # Recuperar o melhor classificador da fase anterior
+# print("Melhor classificador:", melhor_cv)
+
+# best_classifier = clone(
+#     best_models[melhor_cv].named_steps["classifier"]
+# )
+
+print("a começar clusters...")
+
+# Recuperar o melhor classificador e os seus parâmetros
+best_classifier = SVC(
+    kernel="rbf",
+    C=30,
+    gamma=0.003
+)
+
+# Criar pipeline com pré-processamento + K-Means + classificador
+cluster_pipeline = Pipeline([
+    ("preprocessing", clone(preprocessing)),
+
+    ("kmeans", KMeans(
+        random_state=1,
+        n_init=10
+    )),
+
+    ("classifier", best_classifier)
+])
+
+# Testar diferentes números de clusters
+param_grid_cluster = {
+    "kmeans__n_clusters": range(2, 100)
+}
+
+# GridSearchCV
+cluster_search = GridSearchCV(
+    cluster_pipeline,
+    param_grid_cluster,
+    scoring="f1",
+    cv=cv,
+    n_jobs=-1,
+    return_train_score=True,
+    verbose=2
+)
+
+# Executar a pesquisa
+cluster_search.fit(X_train_cv, y_train_cv)
+
+# Apresentar resultados
+print("\nMelhor número de clusters:",
+      cluster_search.best_params_)
+
+print("\nMelhor F1-score (CV):",
+      round(cluster_search.best_score_, 4))
+
+
+
+cluster_results_df = pd.DataFrame(
+    cluster_search.cv_results_
+)
+
+cluster_results_df = cluster_results_df[
+    [
+        "param_kmeans__n_clusters",
+        "mean_test_score",
+        "std_test_score",
+        "mean_train_score"
+    ]
+]
+
+cluster_results_df.columns = [
+    "Número de clusters",
+    "F1 (CV)",
+    "F1 (desvio)",
+    "F1 (treino)"
+]
+cluster_results_df.to_csv(Path(__file__).parent.parent / "meta2" / "cluster_results_df.csv", index=False)
+print(cluster_results_df.round(4))
+
+plt.figure(figsize=(8, 4))
+
+plt.plot(
+    cluster_results_df["Número de clusters"],
+    cluster_results_df["F1 (CV)"],
+    marker="o"
+)
+
+plt.xlabel("Número de clusters (K)")
+plt.ylabel("F1-score")
+plt.title("Desempenho do K-Means para diferentes valores de K")
+plt.grid(True)
+plt.savefig(Path(__file__).parent.parent / "meta2" / "cluster_performance.png", dpi=300, bbox_inches="tight")
 plt.show()
+
+
+
+# Recuperar a melhor pipeline encontrada
+best_cluster_model = cluster_search.best_estimator_
+
+# Avaliar no conjunto de teste
+y_pred_cluster = best_cluster_model.predict(X_test_final)
+
+y_score_cluster = best_cluster_model.decision_function(X_test_final)
+
+print("\nF1-score:", f1_score(y_test_final, y_pred_cluster))
+print("\nROC-AUC:", roc_auc_score(y_test_final, y_score_cluster))
+print("\nAccuracy:", accuracy_score(y_test_final, y_pred_cluster))
+print("\nBalanced Accuracy:", balanced_accuracy_score(y_test_final, y_pred_cluster))
+
+
+
+# Classificador original (RBF SVM)
+original_model = clone(modelo_final)
+
+original_model.fit(X_train_cv, y_train_cv)
+
+y_pred_original = original_model.predict(X_test_final)
+
+y_score_original = original_model.decision_function(X_test_final)
+
+
+
+comparison = pd.DataFrame([
+    {
+        "Modelo": "RBF SVM original",
+        "F1-score": f1_score(y_test_final, y_pred_original),
+        "ROC-AUC": roc_auc_score(y_test_final, y_score_original),
+        "Accuracy": accuracy_score(y_test_final, y_pred_original)
+    },
+    {
+        "Modelo": "RBF SVM + K-Means",
+        "F1-score": f1_score(y_test_final, y_pred_cluster),
+        "ROC-AUC": roc_auc_score(y_test_final, y_score_cluster),
+        "Accuracy": accuracy_score(y_test_final, y_pred_cluster)
+    }
+])
+
+comparison.to_csv(Path(__file__).parent.parent / "meta2" / "comparison_results_w_vs_wo_cluster.csv", index=False)
+print(comparison.round(4))
