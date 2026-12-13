@@ -473,7 +473,7 @@ birch_pipeline = Pipeline([
         branching_factor=50
     )),
 
-    ("classifier", clone(modelo_final))
+    ("classifier", clone(best_classifier))
 ])
 
 param_grid_birch = {
@@ -481,7 +481,7 @@ param_grid_birch = {
 }
 
 
-search_birch = GridSearchCV( birch_pipeline,param_grid_birch, scoring="f1", cv=cv, n_jobs=1, return_train_score=True, verbose=2)
+search_birch = GridSearchCV( birch_pipeline,param_grid_birch, scoring="f1", cv=cv, n_jobs=-1, return_train_score=True, verbose=2)
 
 search_birch.fit(X_train_cv, y_train_cv)
 
