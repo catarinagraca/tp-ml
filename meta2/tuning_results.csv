@@ -1,4 +1,4 @@
-Modelo,F1 (CV)    ,F1 (treino),ROC-AUC (CV),Melhores parâmetros,Gap treino − CV
+Modelo,F1 (CV),F1 (treino),ROC-AUC (CV),Melhores parâmetros,Gap treino − CV
 RBF SVM,0.6980638871998408,0.7048951954373088,0.8408211725744558,"{'C': 30, 'gamma': 0.003}",0.006831308237468026
 Gradient Boosting,0.6927507321899451,0.7056924701791983,0.8446287268596198,"{'learning_rate': 0.05, 'max_depth': 3, 'max_iter': 200}",0.012941737989253244
 MLP,0.6897430262805766,0.7048505092205888,0.8433344635227552,"{'alpha': 1e-05, 'hidden_layer_sizes': (50,), 'learning_rate_init': 0.003}",0.015107482940012185
